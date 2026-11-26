@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Starbloom: Today I will.</title>
+  <meta name="description" content="A calm, playful to-do list. Finish your day and watch your year bloom.">
+  <meta name="theme-color" content="#E6E0D2">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Figtree:wght@400;500;600&family=Patrick+Hand&family=Permanent+Marker&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    // Apply saved theme before paint to avoid a flash.
+    try { var s = JSON.parse(localStorage.getItem('starbloom.v1') || '{}'); var th = s.settings && s.settings.theme;
+      if (th === 'light' || th === 'dark') document.documentElement.dataset.theme = th; } catch (e) {}
+  </script>
+</head>
+<body>
+  <a class="skip" href="#addInput">Skip to add a task</a>
+
+  <header class="topbar">
+    <a class="wordmark" href="./" aria-label="Starbloom home">
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="wordmark-star"><polygon fill="currentColor" points="12,0.5 13.6,8.1 20.1,3.9 15.9,10.4 23.5,12 15.9,13.6 20.1,20.1 13.6,15.9 12,23.5 10.4,15.9 3.9,20.1 8.1,13.6 0.5,12 8.1,10.4 3.9,3.9 10.4,8.1"/></svg>
+      <span>Starbloom</span>
+    </a>
+    <div class="topbar-actions">
+      <button type="button" class="glass-btn stk-btn" id="stkBtn" aria-label="Stickers" aria-haspopup="dialog" aria-expanded="false" aria-controls="tray">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 12.5a8.5 8.5 0 1 1-9-8.5"/><path d="M20.5 12.5c-4.5 0-8.6-3.1-8.9-8.4l8.9 8.4z"/><path d="M8.5 13.5c1 1.6 3.2 2.2 5 1.2"/><path d="M8.6 9.4h.01M12 9h.01"/></svg>
+        <span>Stickers</span>
+      </button>
+      <div class="tray" id="tray" role="dialog" aria-label="Sticker book" hidden>
+        <div class="tray-head"><h2>Sticker book</h2><p>Tap one to stick it on your page, then drag it anywhere.</p></div>
+        <div class="tray-grid" id="trayGrid"></div>
+        <div class="tray-foot">
+          <label class="switch"><input type="checkbox" id="stkHide"><span>Hide stickers</span></label>
+          <button type="button" class="tool-btn" id="stkReset">Reset</button>
+          <button type="button" class="tool-btn danger" id="stkClear">Remove all</button>
+        </div>
+      </div>
+      <button type="button" class="glass-btn" id="themeBtn" aria-label="Theme: System"></button>
+      <div class="menu-wrap">
+        <button type="button" class="glass-btn" id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="menu" aria-label="More options">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+        </button>
+        <div class="menu" id="menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-menu="shortcuts">Keyboard shortcuts <kbd>?</kbd></button>
+          <button type="button" role="menuitem" data-menu="export">Export tasks (JSON)</button>
+          <button type="button" role="menuitem" data-menu="import">Import tasks…</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="banner" id="storageBanner" role="alert" hidden>Can't save on this device. Changes will be lost when you close this tab.</div>
+
+  <main class="layout">
+    <section class="paper" aria-labelledby="viewTitle">
+      <div class="sticker-layer" id="stk-paper"></div>
+      <p class="dateline" id="dateline"></p>
+      <h1 class="view-title" id="viewTitle"><span class="vt-big">Today</span><span class="vt-hand">I <mark class="hl">will</mark>:</span></h1>
+
+
+      <div class="tabs" role="tablist" aria-label="Views" id="tabs">
+        <button type="button" role="tab" id="tab-today" data-view="today" aria-controls="panel"><span class="tab-label">Today</span> <span class="count"></span></button>
+        <button type="button" role="tab" id="tab-upcoming" data-view="upcoming" aria-controls="panel"><span class="tab-label">Upcoming</span> <span class="count"></span></button>
+        <button type="button" role="tab" id="tab-someday" data-view="someday" aria-controls="panel"><span class="tab-label">Someday</span> <span class="count"></span></button>
+        <button type="button" role="tab" id="tab-done" data-view="done" aria-controls="panel"><span class="tab-label">Done</span> <span class="count"></span></button>
+      </div>
+
+      <form class="add" id="addForm" autocomplete="off">
+        <div class="chips" id="chips"></div>
+        <div class="add-row">
+          <label class="sr-only" for="addInput">Add a task</label>
+          <span class="add-plus" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+          <input id="addInput" type="text" maxlength="500" placeholder="Add a task… try “call mum fri !”" aria-describedby="addHint" enterkeyhint="done">
+          <button type="submit" class="btn-primary" id="addBtn">Add</button>
+        </div>
+        <p class="sr-only" id="addHint">Words like today, tomorrow, a weekday, next week, in 3 days, or dec 3 set the date. An exclamation mark highlights the task.</p>
+      </form>
+
+      <div id="panel" role="tabpanel" aria-labelledby="tab-today" class="panel"></div>
+      <button type="button" class="month-strip" id="monthStrip" aria-label="See your year of blooms">
+        <span class="month-strip-label" id="monthStripLabel"></span>
+        <span class="month-strip-cells" id="monthStripCells" aria-hidden="true"></span>
+      </button>
+    </section>
+
+    <aside class="bloom" id="bloomCard" aria-labelledby="bloomYear">
+      <div class="sticker-layer" id="stk-bloom"></div>
+      <div class="bloom-head">
+        <h2 class="bloom-year" id="bloomYear">2026</h2>
+        <p class="bloom-count" id="bloomCount">0 blooms</p>
+      </div>
+      <div class="grid" id="grid" role="grid" aria-label="Your year. Each finished day blooms."></div>
+      <div class="grid-tip" id="gridTip" role="tooltip" hidden></div>
+      <dl class="stats">
+        <div><dt>Streak</dt><dd id="statStreak">0</dd></div>
+        <div><dt>Best</dt><dd id="statBest">0</dd></div>
+        <div><dt>Today</dt><dd id="statToday">0 of 0</dd></div>
+      </dl>
+      <p class="bloom-note" id="bloomNote">Finish every task on today's page to bloom.</p>
+    </aside>
+  </main>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite">
+    <div class="toast" id="toast" hidden>
+      <span class="toast-msg" id="toastMsg"></span>
+      <button type="button" class="toast-undo" id="toastUndo">Undo</button>
+      <button type="button" class="toast-close" id="toastClose" aria-label="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+  </div>
+  <div class="sr-only" id="announcer" aria-live="polite"></div>
+
+  <dialog class="dialog" id="shortcuts" aria-labelledby="shortcutsTitle">
+    <div class="dialog-head">
+      <h2 id="shortcutsTitle">Keyboard shortcuts</h2>
+      <button type="button" class="icon-btn" id="shortcutsClose" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="dialog-body">
+      <h3>Anywhere</h3>
+      <dl class="keys">
+        <div><dt><kbd>N</kbd> or <kbd>/</kbd></dt><dd>Add a task</dd></div>
+        <div><dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Today, Upcoming, Someday, Done</dd></div>
+        <div><dt><kbd>?</kbd></dt><dd>Show this list</dd></div>
+        <div><dt><kbd>⌘/Ctrl</kbd> <kbd>Z</kbd></dt><dd>Undo</dd></div>
+      </dl>
+      <h3>On a task</h3>
+      <dl class="keys">
+        <div><dt><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>J</kbd> <kbd>K</kbd></dt><dd>Move between tasks</dd></div>
+        <div><dt><kbd>Space</kbd> or <kbd>X</kbd></dt><dd>Mark done / not done</dd></div>
+        <div><dt><kbd>Enter</kbd> or <kbd>E</kbd></dt><dd>Edit</dd></div>
+        <div><dt><kbd>S</kbd></dt><dd>Highlight</dd></div>
+        <div><dt><kbd>D</kbd></dt><dd>Set date</dd></div>
+        <div><dt><kbd>Delete</kbd></dt><dd>Delete (with undo)</dd></div>
+        <div><dt><kbd>Alt</kbd> <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Move task up or down</dd></div>
+      </dl>
+      <h3>Quick add</h3>
+      <p class="muted">Type <code>today</code>, <code>tmr</code>, <code>fri</code>, <code>next week</code>, <code>in 3 days</code> or <code>dec 3</code> to set a date, and <code>!</code> to highlight.</p>
+      <label class="switch">
+        <input type="checkbox" id="singleKeyToggle">
+        <span>Single-key shortcuts</span>
+      </label>
+    </div>
+  </dialog>
+
+  <input type="file" id="importFile" accept="application/json,.json" hidden>
+  <script src="app.js"></script>
+</body>
+</html>
