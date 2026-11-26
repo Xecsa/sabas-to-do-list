@@ -1,4 +1,4 @@
-/* Starbloom: a to-do list where finished days bloom. Vanilla JS, localStorage only. */
+/* Saba's to do list (Starbloom): a to-do list where finished days bloom. Vanilla JS, localStorage only. */
 (() => {
   'use strict';
 
@@ -538,7 +538,7 @@
       tab.querySelector('.count').textContent = counts[v] || '';
     });
     $('#panel').setAttribute('aria-labelledby', 'tab-' + ui.view);
-    document.title = counts.today ? `(${counts.today}) Starbloom: Today I will.` : 'Starbloom: Today I will.';
+    document.title = counts.today ? `(${counts.today}) Saba’s to do list` : 'Saba’s to do list';
   }
 
   function streaks() {
@@ -956,7 +956,7 @@
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `starbloom-${todayKey()}.json`;
+    a.download = `sabas-to-do-list-${todayKey()}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -968,7 +968,7 @@
     reader.onload = () => {
       let data;
       try { data = JSON.parse(reader.result); } catch (e) { data = null; }
-      if (!data || !Array.isArray(data.tasks)) { toast("That file isn't a Starbloom export."); return; }
+      if (!data || !Array.isArray(data.tasks)) { toast("That file isn't an export from this list."); return; }
       const incoming = normalize(data);
       const before = snapshot();
       state.tasks = incoming.tasks;
