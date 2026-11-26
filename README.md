@@ -1,6 +1,6 @@
 # Saba’s to do list
 
-Live: https://xecsa.github.io/starbloom/
+Live: https://xecsa.github.io/sabas-to-do-list/
 
 A calm, paper-and-ink to-do list. Finish everything on today's page and a red starburst is stamped on that day in your year grid.
 
