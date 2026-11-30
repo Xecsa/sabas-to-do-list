@@ -262,8 +262,20 @@
   }
 
 
+  /* ---------- Projects ---------- */
+  const PROJECTS = [
+    { id: 'atmx', label: 'ATMx', color: '#F2DF9B', tags: ['atmx'] },
+    { id: 'atmx-ksa', label: 'ATMx KSA', color: '#CDEBB0', tags: ['ksa', 'atmxksa', 'atmx-ksa'] },
+    { id: 'atmx-egypt', label: 'ATMx Egypt', color: '#F2C4BE', tags: ['egypt', 'atmxegypt', 'atmx-egypt'] },
+    { id: 'credit', label: 'Credit proposal', color: '#C9DDEB', tags: ['credit', 'cp', 'creditproposal', 'credit-proposal'] },
+    { id: 'others', label: 'Others', color: 'transparent', tags: ['others', 'other'] },
+  ];
+  const PROJ = Object.fromEntries(PROJECTS.map(p => [p.id, p]));
+  const TAG_TO_PROJ = Object.fromEntries(PROJECTS.flatMap(p => p.tags.map(t => [t, p.id])));
+  const projPill = (id, extra = '') => `<span class="pill proj-pill" data-proj="${id}"${extra}>${esc(PROJ[id].label)}</span>`;
+
   /* ---------- State & storage ---------- */
-  const defaultState = () => ({ version: 1, tasks: [], history: {}, stickers: DEFAULT_STICKERS(), settings: { theme: 'system', singleKey: true, doneTodayOpen: false, stickersHidden: false } });
+  const defaultState = () => ({ version: 1, tasks: [], history: {}, stickers: DEFAULT_STICKERS(), settings: { theme: 'system', singleKey: true, doneTodayOpen: false, stickersHidden: false, projectFilter: 'all', lastProject: 'others' } });
   const cleanTask = t => ({
     id: typeof t.id === 'string' && t.id ? t.id : uid(),
     text: String(t.text).slice(0, 500),
@@ -273,6 +285,7 @@
     doneAt: Number.isFinite(t.doneAt) ? t.doneAt : (t.done ? Date.now() : null),
     createdAt: Number.isFinite(t.createdAt) ? t.createdAt : Date.now(),
     order: Number.isFinite(t.order) ? t.order : 0,
+    project: PROJ[t.project] ? t.project : 'others',
   });
   const normalize = s => {
     const d = defaultState();
@@ -289,6 +302,8 @@
     }
     const settings = { ...d.settings, ...(s.settings && typeof s.settings === 'object' ? s.settings : {}) };
     if (!['system', 'light', 'dark'].includes(settings.theme)) settings.theme = 'system';
+    if (settings.projectFilter !== 'all' && !PROJ[settings.projectFilter]) settings.projectFilter = 'all';
+    if (!PROJ[settings.lastProject]) settings.lastProject = 'others';
     const stickers = Array.isArray(s.stickers) ? s.stickers.map(cleanSticker).filter(Boolean) : DEFAULT_STICKERS();
     return { version: 1, tasks, history, stickers, settings };
   };
@@ -362,9 +377,10 @@
       fn: m => { const t = today(); const w = WD[m[1].toLowerCase().slice(0, 3)]; return addDays(t, ((w - t.getDay() + 7) % 7) || 7); } },
   ];
   const STAR_RE = /(^|\s)!+(?=\s|$)/;
+  const TAG_RE = /(^|\s)#([a-z][a-z-]*)(?=\s|$)/gi;
 
   function parse(input) {
-    let text = input, due = null, starred = false;
+    let text = input, due = null, starred = false, project = null;
     const chips = [];
     outer: for (const rule of DATE_RULES) {
       rule.re.lastIndex = 0;
@@ -387,8 +403,17 @@
         chips.push({ kind: 'star', raw: '!', label: 'Highlighted' });
       }
     }
+    for (const m of text.matchAll(TAG_RE)) {
+      const raw = '#' + m[2].toLowerCase();
+      const pid = TAG_TO_PROJ[m[2].toLowerCase()];
+      if (!pid || ui.ignored.has(raw)) continue;
+      project = pid;
+      text = text.slice(0, m.index) + m[1] + text.slice(m.index + m[0].length);
+      chips.push({ kind: 'project', raw, label: PROJ[pid].label });
+      break;
+    }
     text = text.replace(/\s+/g, ' ').trim();
-    return { text, due, starred, chips };
+    return { text, due, starred, project, chips };
   }
 
   /* ---------- Views ---------- */
@@ -411,6 +436,9 @@
   const defaultDue = () => ({ today: todayKey(), upcoming: keyOf(addDays(today(), 1)), someday: null, done: todayKey() }[ui.view]);
   const viewOfTask = t => VIEWS.find(v => inView(v, t));
   const byOrder = (a, b) => a.order - b.order;
+  const filt = () => state.settings.projectFilter;
+  const visible = t => filt() === 'all' || t.project === filt();
+  const projIndex = id => PROJECTS.findIndex(p => p.id === id);
 
   /* ---------- Rendering ---------- */
   function taskHTML(t, { drag = true, meta = '', metaClass = '' } = {}) {
@@ -426,6 +454,7 @@
          <div class="edit-tools" role="group" aria-label="Task options">
            <label class="tool-date">${ICON.cal}<span class="sr-only">Date</span><input type="date" class="edit-date" value="${t.due || ''}" aria-label="Date"></label>
            ${t.due ? '<button type="button" class="tool-btn" data-act="clear-date">Clear date</button>' : ''}
+           <label class="tool-proj"><span class="sr-only">Project</span><select class="edit-project proj-select" data-proj="${t.project}" aria-label="Project">${PROJECTS.map(p => `<option value="${p.id}" ${p.id === t.project ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>
            <button type="button" class="tool-btn" data-act="star" aria-pressed="${t.starred}">${t.starred ? 'Remove highlight' : 'Highlight'}</button>
            <button type="button" class="tool-btn danger" data-act="delete">Delete</button>
            <button type="button" class="tool-btn primary" data-act="save">Save</button>
@@ -476,32 +505,49 @@
     const tk = todayKey();
     const v = ui.view;
     let html = '';
+    const all = filt() === 'all';
+    const fromLabel = t => `Carried over · from ${relLabel(t.due).toLowerCase() === 'yesterday' ? 'yesterday' : shortDate(t.due)}`;
+    // One section per project (only when showing all projects and the project has pending tasks).
+    const byProject = (tasks, renderList) => PROJECTS.map(p => {
+      const list = tasks.filter(t => t.project === p.id);
+      if (!list.length) return '';
+      return `<section class="group proj-group"><h2 class="group-title">${projPill(p.id)}<span class="group-count" aria-label="${list.length} pending">${list.length}</span></h2>${renderList(list, p.id)}</section>`;
+    }).join('');
     if (v === 'today') {
-      const inToday = t => ui.pending.has(t.id) || inView('today', t);
+      const inToday = t => (ui.pending.has(t.id) || inView('today', t)) && visible(t);
       const tasks = state.tasks.filter(inToday).sort(byOrder);
-      const overdue = tasks.filter(t => t.due < tk);
-      const main = tasks.filter(t => t.due === tk);
-      const doneToday = state.tasks.filter(t => t.done && !ui.pending.has(t.id) && doneDay(t) === tk).sort((a, b) => b.doneAt - a.doneAt);
-      if (overdue.length) {
-        html += `<section class="group"><h2 class="group-title carried"><span class="pill pill-blush">Carried over</span></h2>${listHTML(overdue, 'overdue', t => ({ meta: `From ${relLabel(t.due).toLowerCase() === 'yesterday' ? 'yesterday' : shortDate(t.due)}`, metaClass: 'overdue' }))}</section>`;
+      const doneToday = state.tasks.filter(t => t.done && !ui.pending.has(t.id) && doneDay(t) === tk && visible(t)).sort((a, b) => b.doneAt - a.doneAt);
+      if (all) {
+        html += byProject(tasks, (list, pid) => listHTML(list, 'p-' + pid, t => (t.due < tk ? { meta: fromLabel(t), metaClass: 'overdue' } : {})));
+      } else {
+        const overdue = tasks.filter(t => t.due < tk);
+        const main = tasks.filter(t => t.due === tk);
+        if (overdue.length) {
+          html += `<section class="group"><h2 class="group-title carried"><span class="pill pill-blush">Carried over</span></h2>${listHTML(overdue, 'overdue', t => ({ meta: fromLabel(t).replace('Carried over · f', 'F'), metaClass: 'overdue' }))}</section>`;
+        }
+        if (main.length) html += (overdue.length ? '<section class="group"><h2 class="group-title"><span class="pill pill-sage">Today</span></h2>' : '<section>') + listHTML(main, 'today') + '</section>';
       }
-      if (main.length) html += (overdue.length ? '<section class="group"><h2 class="group-title"><span class="pill pill-sage">Today</span></h2>' : '<section>') + listHTML(main, 'today') + '</section>';
-      if (!overdue.length && !main.length) html += emptyHTML(doneToday.length ? 'bloomed' : 'today');
+      if (!tasks.length) html += emptyHTML(doneToday.length ? 'bloomed' : 'today');
       if (doneToday.length) {
-        html += `<details class="done-today" ${state.settings.doneTodayOpen ? 'open' : ''}><summary>${ICON.chev}Done today (${doneToday.length})</summary>${listHTML(doneToday, 'donetoday', { drag: false })}</details>`;
+        html += `<details class="done-today" ${state.settings.doneTodayOpen ? 'open' : ''}><summary>${ICON.chev}Done today (${doneToday.length})</summary>${listHTML(doneToday, 'donetoday', t => ({ drag: false, meta: all ? esc(PROJ[t.project].label) : '' }))}</details>`;
       }
     } else if (v === 'upcoming') {
-      const tasks = state.tasks.filter(t => inView('upcoming', t)).sort(byOrder);
-      const dates = [...new Set(tasks.map(t => t.due))].sort();
-      html = dates.map(d => `<section class="group"><h2 class="group-title"><span><span class="pill">${relLabel(d) === shortDate(d) ? shortDate(d) : relLabel(d)}</span>${relLabel(d) === shortDate(d) ? '' : ` <span class="pill-sub">${shortDate(d)}</span>`}</span></h2>${listHTML(tasks.filter(t => t.due === d), 'd-' + d)}</section>`).join('') || emptyHTML('upcoming');
+      const tasks = state.tasks.filter(t => inView('upcoming', t) && visible(t)).sort(byOrder);
+      if (all) {
+        const byDate = (x, y) => (x.due < y.due ? -1 : x.due > y.due ? 1 : x.order - y.order);
+        html = byProject(tasks, (list, pid) => listHTML(list.sort(byDate), 'u-' + pid, t => ({ drag: false, meta: relLabel(t.due) === shortDate(t.due) ? shortDate(t.due) : `${relLabel(t.due)} · ${shortDate(t.due)}` }))) || emptyHTML('upcoming');
+      } else {
+        const dates = [...new Set(tasks.map(t => t.due))].sort();
+        html = dates.map(d => `<section class="group"><h2 class="group-title"><span><span class="pill">${relLabel(d) === shortDate(d) ? shortDate(d) : relLabel(d)}</span>${relLabel(d) === shortDate(d) ? '' : ` <span class="pill-sub">${shortDate(d)}</span>`}</span></h2>${listHTML(tasks.filter(t => t.due === d), 'd-' + d)}</section>`).join('') || emptyHTML('upcoming');
+      }
     } else if (v === 'someday') {
-      const tasks = state.tasks.filter(t => inView('someday', t)).sort(byOrder);
-      html = tasks.length ? listHTML(tasks, 'someday') : emptyHTML('someday');
+      const tasks = state.tasks.filter(t => inView('someday', t) && visible(t)).sort(byOrder);
+      html = !tasks.length ? emptyHTML('someday') : all ? byProject(tasks, (list, pid) => listHTML(list, 's-' + pid)) : listHTML(tasks, 'someday');
     } else {
-      const tasks = state.tasks.filter(t => t.done).sort((a, b) => b.doneAt - a.doneAt);
+      const tasks = state.tasks.filter(t => t.done && visible(t)).sort((a, b) => b.doneAt - a.doneAt);
       const days = [...new Set(tasks.map(doneDay))];
       html = tasks.length
-        ? days.map((d, i) => `<section class="group"><h2 class="group-title"><span class="pill pill-sage">${relLabel(d)}</span>${i === 0 ? '<button type="button" class="clear-done" data-act="clear-done">Clear done</button>' : ''}</h2>${listHTML(tasks.filter(t => doneDay(t) === d), 'done-' + d, { drag: false })}</section>`).join('')
+        ? days.map((d, i) => `<section class="group"><h2 class="group-title"><span class="pill pill-sage">${relLabel(d)}</span>${i === 0 ? '<button type="button" class="clear-done" data-act="clear-done">Clear done</button>' : ''}</h2>${listHTML(tasks.filter(t => doneDay(t) === d), 'done-' + d, t => ({ drag: false, meta: all ? esc(PROJ[t.project].label) : '' }))}</section>`).join('')
         : emptyHTML('done');
     }
     ui.rendering = true;
@@ -526,11 +572,12 @@
     $('#dateline').textContent = `${DAYS[t.getDay()]} ${t.getDate()} ${MONTHS[t.getMonth()]}`;
     $('#viewTitle').innerHTML = TITLES[ui.view];
     const counts = {
-      today: state.tasks.filter(x => inView('today', x)).length,
-      upcoming: state.tasks.filter(x => inView('upcoming', x)).length,
-      someday: state.tasks.filter(x => inView('someday', x)).length,
-      done: state.tasks.filter(x => x.done).length,
+      today: state.tasks.filter(x => inView('today', x) && visible(x)).length,
+      upcoming: state.tasks.filter(x => inView('upcoming', x) && visible(x)).length,
+      someday: state.tasks.filter(x => inView('someday', x) && visible(x)).length,
+      done: state.tasks.filter(x => x.done && visible(x)).length,
     };
+    renderProjectBar();
     $$('#tabs [role=tab]').forEach(tab => {
       const v = tab.dataset.view, sel = v === ui.view;
       tab.setAttribute('aria-selected', sel);
@@ -538,7 +585,30 @@
       tab.querySelector('.count').textContent = counts[v] || '';
     });
     $('#panel').setAttribute('aria-labelledby', 'tab-' + ui.view);
-    document.title = counts.today ? `(${counts.today}) Saba’s to do list` : 'Saba’s to do list';
+    const todayAll = state.tasks.filter(x => inView('today', x)).length;
+    document.title = todayAll ? `(${todayAll}) Saba’s to do list` : 'Saba’s to do list';
+  }
+
+  function renderProjectBar() {
+    const f = filt();
+    const pending = id => state.tasks.filter(t => !t.done && (id === 'all' || t.project === id)).length;
+    $('#projects').innerHTML = [{ id: 'all', label: 'All projects' }, ...PROJECTS].map(p =>
+      `<button type="button" class="proj-chip" data-filter="${p.id}" aria-pressed="${f === p.id}"${p.id !== 'all' ? ` style="--pc:${p.color}"` : ''}>${p.id !== 'all' ? '<i aria-hidden="true"></i>' : ''}${esc(p.label)}<span class="pc-count">${pending(p.id) || ''}</span></button>`).join('');
+    const sel = $('#addProject');
+    if (f !== 'all') sel.value = f;
+    else if (!sel.dataset.touched) sel.value = state.settings.lastProject;
+    sel.dataset.proj = sel.value;
+  }
+  function setFilter(f) {
+    if (f !== 'all' && !PROJ[f]) return;
+    if (ui.editing) commitEdit({ refocus: false });
+    state.settings.projectFilter = f;
+    if (f !== 'all') { $('#addProject').value = f; $('#addProject').dataset.touched = ''; }
+    save();
+    renderHeader();
+    renderPanel();
+    renderChips();
+    announce(f === 'all' ? 'Showing all projects.' : `Showing ${PROJ[f].label}.`);
   }
 
   function streaks() {
@@ -692,15 +762,17 @@
     const text = p.text || raw.trim();
     if (!text) return;
     const maxOrder = state.tasks.reduce((m, t) => Math.max(m, t.order), -1);
-    const t = { id: uid(), text, due: p.due !== null ? p.due : defaultDue(), starred: p.starred, done: false, doneAt: null, createdAt: Date.now(), order: maxOrder + 1 };
+    const project = p.project || $('#addProject').value || 'others';
+    const t = { id: uid(), text, due: p.due !== null ? p.due : defaultDue(), starred: p.starred, done: false, doneAt: null, createdAt: Date.now(), order: maxOrder + 1, project };
+    state.settings.lastProject = project;
     const before = snapshot();
     state.tasks.push(t);
     ui.justAdded = t.id;
     commit();
     const v = viewOfTask(t);
-    if (v !== ui.view) {
+    if (v !== ui.view || !visible(t)) {
       const where = v === 'someday' ? 'Someday' : v === 'today' ? 'Today' : `Upcoming · ${shortDate(t.due)}`;
-      toast(`Added to ${where}.`, { undo: before });
+      toast(`Added to ${PROJ[project].label} · ${where}.`, { undo: before });
     } else {
       announce(`Added: ${text}.`);
     }
@@ -791,7 +863,7 @@
     const li = $(`#panel li[data-id="${id}"]`);
     if (!li) return;
     const ul = li.parentElement;
-    if (ul.dataset.group === 'donetoday' || ul.dataset.group.startsWith('done-')) return;
+    if (!li.querySelector('.handle')) return;
     const ids = $$(':scope > li.task', ul).map(r => r.dataset.id);
     const i = ids.indexOf(id), j = i + dir;
     if (j < 0 || j >= ids.length) return;
@@ -802,7 +874,7 @@
   }
 
   /* Editing */
-  function startEdit(id, focusDate = false) {
+  function startEdit(id, focusDate = false, focusProject = false) {
     const t = byId(id);
     if (!t) return;
     if (ui.editing && ui.editing !== id) commitEdit({ refocus: false });
@@ -811,8 +883,9 @@
     renderPanel();
     const li = $(`#panel li[data-id="${id}"]`);
     if (!li) return;
-    const el = focusDate ? li.querySelector('.edit-date') : li.querySelector('.edit-input');
+    const el = focusProject ? li.querySelector('.edit-project') : focusDate ? li.querySelector('.edit-date') : li.querySelector('.edit-input');
     el.focus();
+    if (focusProject) return;
     if (!focusDate) el.setSelectionRange(el.value.length, el.value.length);
     if (focusDate && el.showPicker) { try { el.showPicker(); } catch (e) { /* needs user gesture */ } }
   }
@@ -851,6 +924,23 @@
       if (li) (li.querySelector('.edit-date') || li.querySelector('input[type=checkbox]')).focus();
     }
   }
+  function setProject(id, pid) {
+    const t = byId(id);
+    if (!t || !PROJ[pid] || t.project === pid) return;
+    const before = snapshot();
+    if (ui.editing === id) { const txt = ui.draft.replace(/\s+/g, ' ').trim(); if (txt) t.text = txt; }
+    t.project = pid;
+    if (!visible(t)) {
+      ui.editing = null;
+      commit({ avoid: id });
+      toast(`Moved to ${PROJ[pid].label}.`, { undo: before });
+    } else {
+      commit();
+      const li = $(`#panel li[data-id="${id}"]`);
+      if (li) (li.querySelector('.edit-project') || li.querySelector('input[type=checkbox]')).focus();
+      announce(`Moved to ${PROJ[pid].label}.`);
+    }
+  }
   function focusRow(id) {
     const li = id && $(`#panel li[data-id="${id}"]`);
     if (li) li.querySelector('input[type=checkbox]').focus();
@@ -871,8 +961,8 @@
     if (!input.value.trim()) { ui.ignored.clear(); $('#chips').innerHTML = ''; return; }
     const p = parse(input.value);
     $('#chips').innerHTML = p.chips.map(c =>
-      `<button type="button" class="chip ${c.kind}" data-raw="${esc(c.raw)}" aria-label="${c.kind === 'date' ? 'Date' : 'Highlight'}: ${esc(c.label)}. Remove, keep as text">
-        ${c.kind === 'date' ? ICON.cal : ICON.star}<span>${esc(c.label)}</span><span class="chip-x">${ICON.x}</span></button>`).join('');
+      `<button type="button" class="chip ${c.kind}" data-raw="${esc(c.raw)}" aria-label="${c.kind === 'date' ? 'Date' : c.kind === 'project' ? 'Project' : 'Highlight'}: ${esc(c.label)}. Remove, keep as text">
+        ${c.kind === 'date' ? ICON.cal : c.kind === 'project' ? '<i class="chip-dot" style="--pc:' + PROJ[TAG_TO_PROJ[c.raw.slice(1)]].color + '"></i>' : ICON.star}<span>${esc(c.label)}</span><span class="chip-x">${ICON.x}</span></button>`).join('');
   }
 
   /* ---------- Drag to reorder (pointer events, works on touch) ---------- */
@@ -1053,6 +1143,10 @@
       $('#addInput').focus();
     });
 
+    // Projects
+    $('#projects').addEventListener('click', e => { const b = e.target.closest('[data-filter]'); if (b) setFilter(b.dataset.filter); });
+    $('#addProject').addEventListener('change', e => { e.target.dataset.touched = '1'; e.target.dataset.proj = e.target.value; state.settings.lastProject = e.target.value; save(); });
+
     // Tabs
     $('#tabs').addEventListener('click', e => {
       const tab = e.target.closest('[role=tab]');
@@ -1098,6 +1192,8 @@
       if (e.target.matches('.check input')) {
         const li = e.target.closest('li.task');
         toggleDone(li.dataset.id, li);
+      } else if (e.target.matches('.edit-project')) {
+        setProject(e.target.closest('li.task').dataset.id, e.target.value);
       } else if (e.target.matches('.edit-date')) {
         const li = e.target.closest('li.task');
         const v = e.target.value;
@@ -1108,7 +1204,7 @@
       if (e.target.matches('.edit-input')) ui.draft = e.target.value;
     });
     panel.addEventListener('keydown', e => {
-      if (e.target.matches('.edit-input, .edit-date')) {
+      if (e.target.matches('.edit-input, .edit-date, .edit-project')) {
         if (e.key === 'Enter' && e.target.matches('.edit-input')) { e.preventDefault(); commitEdit(); }
         else if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); }
         e.stopPropagation();
@@ -1183,6 +1279,7 @@
         if (single && lk === 'e') { e.preventDefault(); startEdit(id); return; }
         if (single && lk === 's') { e.preventDefault(); toggleStar(id); return; }
         if (single && lk === 'd') { e.preventDefault(); startEdit(id, true); return; }
+        if (single && lk === 'p') { e.preventDefault(); startEdit(id, false, true); return; }
         if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); deleteTask(id); return; }
       }
       if (e.altKey) return;

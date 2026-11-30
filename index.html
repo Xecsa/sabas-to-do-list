@@ -69,15 +69,25 @@
         <button type="button" role="tab" id="tab-done" data-view="done" aria-controls="panel"><span class="tab-label">Done</span> <span class="count"></span></button>
       </div>
 
+      <div class="projects" id="projects" role="group" aria-label="Filter by project"></div>
+
       <form class="add" id="addForm" autocomplete="off">
         <div class="chips" id="chips"></div>
         <div class="add-row">
           <label class="sr-only" for="addInput">Add a task</label>
           <span class="add-plus" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
           <input id="addInput" type="text" maxlength="500" placeholder="Add a task… try “call mum fri !”" aria-describedby="addHint" enterkeyhint="done">
+          <label class="sr-only" for="addProject">Project</label>
+          <select id="addProject" class="proj-select" title="Project">
+            <option value="atmx">ATMx</option>
+            <option value="atmx-ksa">ATMx KSA</option>
+            <option value="atmx-egypt">ATMx Egypt</option>
+            <option value="credit">Credit proposal</option>
+            <option value="others">Others</option>
+          </select>
           <button type="submit" class="btn-primary" id="addBtn">Add</button>
         </div>
-        <p class="sr-only" id="addHint">Words like today, tomorrow, a weekday, next week, in 3 days, or dec 3 set the date. An exclamation mark highlights the task.</p>
+        <p class="sr-only" id="addHint">Words like today, tomorrow, a weekday, next week, in 3 days, or dec 3 set the date. An exclamation mark highlights the task. Tags like #atmx, #ksa, #egypt, #credit or #others set the project.</p>
       </form>
 
       <div id="panel" role="tabpanel" aria-labelledby="tab-today" class="panel"></div>
@@ -133,11 +143,12 @@
         <div><dt><kbd>Enter</kbd> or <kbd>E</kbd></dt><dd>Edit</dd></div>
         <div><dt><kbd>S</kbd></dt><dd>Highlight</dd></div>
         <div><dt><kbd>D</kbd></dt><dd>Set date</dd></div>
+        <div><dt><kbd>P</kbd></dt><dd>Change project</dd></div>
         <div><dt><kbd>Delete</kbd></dt><dd>Delete (with undo)</dd></div>
         <div><dt><kbd>Alt</kbd> <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Move task up or down</dd></div>
       </dl>
       <h3>Quick add</h3>
-      <p class="muted">Type <code>today</code>, <code>tmr</code>, <code>fri</code>, <code>next week</code>, <code>in 3 days</code> or <code>dec 3</code> to set a date, and <code>!</code> to highlight.</p>
+      <p class="muted">Type <code>today</code>, <code>tmr</code>, <code>fri</code>, <code>next week</code>, <code>in 3 days</code> or <code>dec 3</code> to set a date, <code>!</code> to highlight, and <code>#atmx</code>, <code>#ksa</code>, <code>#egypt</code>, <code>#credit</code> or <code>#others</code> to pick the project.</p>
       <label class="switch">
         <input type="checkbox" id="singleKeyToggle">
         <span>Single-key shortcuts</span>
