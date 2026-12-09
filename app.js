@@ -36,6 +36,7 @@
     star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.8z"/></svg>',
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
     cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14" rx="2.5"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/></svg>',
+    bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
     chev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
     sun: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg>',
     moon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg>',
@@ -275,7 +276,7 @@
   const projPill = (id, extra = '') => `<span class="pill proj-pill" data-proj="${id}"${extra}>${esc(PROJ[id].label)}</span>`;
 
   /* ---------- State & storage ---------- */
-  const defaultState = () => ({ version: 1, tasks: [], history: {}, stickers: DEFAULT_STICKERS(), settings: { theme: 'system', singleKey: true, doneTodayOpen: false, stickersHidden: false, projectFilter: 'all', lastProject: 'others' } });
+  const defaultState = () => ({ version: 1, tasks: [], history: {}, stickers: DEFAULT_STICKERS(), settings: { theme: 'system', singleKey: true, doneTodayOpen: false, stickersHidden: false, projectFilter: 'all', lastProject: 'others', scene: 'auto', notesView: 'grid', notesSeeded: false } , notes: [] });
   const cleanTask = t => ({
     id: typeof t.id === 'string' && t.id ? t.id : uid(),
     text: String(t.text).slice(0, 500),
@@ -286,6 +287,25 @@
     createdAt: Number.isFinite(t.createdAt) ? t.createdAt : Date.now(),
     order: Number.isFinite(t.order) ? t.order : 0,
     project: PROJ[t.project] ? t.project : 'others',
+    priority: [1, 2, 3].includes(t.priority) ? t.priority : 0,
+    remind: /^\d{2}:\d{2}$/.test(t.remind) ? t.remind : null,
+    remindedOn: KEY_RE.test(t.remindedOn) ? t.remindedOn : null,
+  });
+  const NOTE_TYPES = ['note', 'checklist', 'journal'];
+  const COVERS = ['sage', 'lavender', 'cream', 'blue', 'butter', 'blush'];
+  const cleanNote = n => ({
+    id: typeof n.id === 'string' && n.id ? n.id : uid(),
+    type: NOTE_TYPES.includes(n.type) ? n.type : 'note',
+    title: String(n.title || '').slice(0, 200),
+    html: typeof n.html === 'string' ? n.html.slice(0, 200000) : '',
+    items: Array.isArray(n.items) ? n.items.filter(i => i && typeof i.text === 'string').slice(0, 500).map(i => ({ id: typeof i.id === 'string' && i.id ? i.id : uid(), text: i.text.slice(0, 500), done: !!i.done })) : [],
+    cover: COVERS.includes(n.cover) ? n.cover : 'cream',
+    pattern: Number.isInteger(n.pattern) && n.pattern >= 0 && n.pattern < 4 ? n.pattern : 0,
+    mood: Number.isInteger(n.mood) && n.mood >= 0 && n.mood < 5 ? n.mood : null,
+    pinned: !!n.pinned,
+    fav: !!n.fav,
+    createdAt: Number.isFinite(n.createdAt) ? n.createdAt : Date.now(),
+    updatedAt: Number.isFinite(n.updatedAt) ? n.updatedAt : Date.now(),
   });
   const normalize = s => {
     const d = defaultState();
@@ -302,10 +322,14 @@
     }
     const settings = { ...d.settings, ...(s.settings && typeof s.settings === 'object' ? s.settings : {}) };
     if (!['system', 'light', 'dark'].includes(settings.theme)) settings.theme = 'system';
+    if (!(s.settings && s.settings.scene)) settings.scene = settings.theme === 'dark' ? 'dusk' : settings.theme === 'light' ? 'lavender' : 'auto';
+    if (!['auto', 'lavender', 'golden', 'pastel', 'meadow', 'dusk', 'canvas'].includes(settings.scene)) settings.scene = 'auto';
+    if (!['grid', 'list'].includes(settings.notesView)) settings.notesView = 'grid';
+    const notes = Array.isArray(s.notes) ? s.notes.filter(n => n && typeof n === 'object').map(cleanNote) : [];
     if (settings.projectFilter !== 'all' && !PROJ[settings.projectFilter]) settings.projectFilter = 'all';
     if (!PROJ[settings.lastProject]) settings.lastProject = 'others';
     const stickers = Array.isArray(s.stickers) ? s.stickers.map(cleanSticker).filter(Boolean) : DEFAULT_STICKERS();
-    return { version: 1, tasks, history, stickers, settings };
+    return { version: 1, tasks, history, stickers, settings, notes };
   };
 
   let storageOK = true;
@@ -351,6 +375,7 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); storageOK = true; }
     catch (e) { storageOK = false; }
     $('#storageBanner').hidden = storageOK;
+    document.dispatchEvent(new CustomEvent('saba:change'));
   };
 
   /* ---------- Quick-add parsing ---------- */
@@ -449,17 +474,21 @@
     if (ui.justAdded === t.id) cls.push('enter');
     if (editing) cls.push('editing');
     const label = esc(t.text);
+    const extra = (t.priority ? `<span class="prio p${t.priority}">${PRIO[t.priority]}</span>` : '') +
+      (t.remind && !t.done ? `<span class="remind">${ICON.bell}${fmtTime(t.remind)}</span>` : '');
     const body = editing
       ? `<input class="edit-input" type="text" maxlength="500" value="${esc(ui.draft)}" aria-label="Edit task text">
          <div class="edit-tools" role="group" aria-label="Task options">
            <label class="tool-date">${ICON.cal}<span class="sr-only">Date</span><input type="date" class="edit-date" value="${t.due || ''}" aria-label="Date"></label>
            ${t.due ? '<button type="button" class="tool-btn" data-act="clear-date">Clear date</button>' : ''}
            <label class="tool-proj"><span class="sr-only">Project</span><select class="edit-project proj-select" data-proj="${t.project}" aria-label="Project">${PROJECTS.map(p => `<option value="${p.id}" ${p.id === t.project ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>
-           <button type="button" class="tool-btn" data-act="star" aria-pressed="${t.starred}">${t.starred ? 'Remove highlight' : 'Highlight'}</button>
+           <label class="tool-prio"><span class="sr-only">Priority</span><select class="edit-priority prio-select" data-p="${t.priority}" aria-label="Priority">${PRIO.map((p, i) => `<option value="${i}" ${i === t.priority ? 'selected' : ''}>${i ? p + ' priority' : 'No priority'}</option>`).join('')}</select></label>
+           <label class="tool-date tool-time">${ICON.bell}<span class="sr-only">Reminder</span><input type="time" class="edit-remind" value="${t.remind || ''}" aria-label="Reminder time${t.due ? '' : ' (sets the date to today)'}"></label>
+           <button type="button" class="tool-btn" data-act="star" aria-pressed="${t.starred}">${t.starred ? 'Unstar' : 'Star'}</button>
            <button type="button" class="tool-btn danger" data-act="delete">Delete</button>
            <button type="button" class="tool-btn primary" data-act="save">Save</button>
          </div>`
-      : `<span class="text" data-act="edit"><span class="s">${label}</span></span>${meta ? `<span class="meta ${metaClass}">${meta}</span>` : ''}`;
+      : `<span class="text" data-act="edit"><span class="s">${label}</span></span>${meta || extra ? `<span class="meta ${metaClass}">${extra}${meta ? `<span>${meta}</span>` : ''}</span>` : ''}`;
     return `<li class="${cls.join(' ')}" data-id="${t.id}">
       ${drag && !editing ? `<button type="button" class="icon-btn handle" tabindex="-1" aria-hidden="true" title="Drag to reorder (or Alt+↑/↓)">${ICON.grip}</button>` : '<span class="handle-spacer"></span>'}
       <label class="check"><input type="checkbox" ${t.done ? 'checked' : ''} aria-label="${label}">${ICON.box}</label>
@@ -471,6 +500,8 @@
     </li>`;
   }
 
+  const PRIO = ['None', 'Low', 'Medium', 'High'];
+  const fmtTime = hm => { const [h, m] = hm.split(':').map(Number); return `${((h + 11) % 12) + 1}${m ? ':' + pad(m) : ''} ${h < 12 ? 'am' : 'pm'}`; };
   const listHTML = (tasks, group, opts = {}) =>
     `<ul class="tasks" data-group="${group}">${tasks.map(t => taskHTML(t, typeof opts === 'function' ? opts(t) : opts)).join('')}</ul>`;
 
@@ -724,7 +755,7 @@
 
   /* ---------- Toast & announcements ---------- */
   let undoSnap = null, toastTimer = null;
-  const snapshot = () => JSON.stringify({ tasks: state.tasks, stickers: state.stickers });
+  const snapshot = () => JSON.stringify({ tasks: state.tasks, stickers: state.stickers, notes: state.notes });
   function toast(msg, { undo = null } = {}) {
     const el = $('#toast');
     $('#toastMsg').textContent = msg;
@@ -741,6 +772,7 @@
     const snap = JSON.parse(undoSnap);
     state.tasks = snap.tasks;
     state.stickers = snap.stickers;
+    if (Array.isArray(snap.notes)) state.notes = snap.notes;
     ui.editing = null;
     ui.selSticker = null;
     hideToast();
@@ -757,19 +789,20 @@
   }
 
   /* ---------- Actions ---------- */
-  function addTask(raw) {
+  function addTask(raw, opts = {}) {
     const p = parse(raw);
     const text = p.text || raw.trim();
     if (!text) return;
     const maxOrder = state.tasks.reduce((m, t) => Math.max(m, t.order), -1);
-    const project = p.project || $('#addProject').value || 'others';
-    const t = { id: uid(), text, due: p.due !== null ? p.due : defaultDue(), starred: p.starred, done: false, doneAt: null, createdAt: Date.now(), order: maxOrder + 1, project };
+    const project = p.project || opts.project || $('#addProject').value || 'others';
+    const t = { id: uid(), text, due: p.due !== null ? p.due : ('due' in opts ? opts.due : defaultDue()), priority: 0, remind: null, remindedOn: null, starred: p.starred, done: false, doneAt: null, createdAt: Date.now(), order: maxOrder + 1, project };
     state.settings.lastProject = project;
     const before = snapshot();
     state.tasks.push(t);
     ui.justAdded = t.id;
     commit();
     const v = viewOfTask(t);
+    if (opts.quiet) { announce(`Added: ${text}.`); return t; }
     if (v !== ui.view || !visible(t)) {
       const where = v === 'someday' ? 'Someday' : v === 'today' ? 'Today' : `Upcoming · ${shortDate(t.due)}`;
       toast(`Added to ${PROJ[project].label} · ${where}.`, { undo: before });
@@ -941,6 +974,30 @@
       announce(`Moved to ${PROJ[pid].label}.`);
     }
   }
+  function setPriority(id, p) {
+    const t = byId(id);
+    if (!t) return;
+    if (ui.editing === id) { const txt = ui.draft.replace(/\s+/g, ' ').trim(); if (txt) t.text = txt; }
+    t.priority = p;
+    commit();
+    const li = $(`#panel li[data-id="${id}"]`);
+    if (li) (li.querySelector('.edit-priority') || li.querySelector('input[type=checkbox]')).focus();
+    announce(p ? `${PRIO[p]} priority.` : 'Priority removed.');
+  }
+  function setRemind(id, hm) {
+    const t = byId(id);
+    if (!t) return;
+    if (ui.editing === id) { const txt = ui.draft.replace(/\s+/g, ' ').trim(); if (txt) t.text = txt; }
+    t.remind = hm || null;
+    t.remindedOn = null;
+    const movedToday = hm && !t.due;
+    if (movedToday) t.due = todayKey();
+    if (hm && 'Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (e) { /* ignore */ } }
+    commit();
+    const li = $(`#panel li[data-id="${id}"]`);
+    if (li) (li.querySelector('.edit-remind') || li.querySelector('input[type=checkbox]')).focus();
+    announce(hm ? `Reminder set for ${fmtTime(hm)}${movedToday ? ' today' : ''}.` : 'Reminder removed.');
+  }
   function focusRow(id) {
     const li = id && $(`#panel li[data-id="${id}"]`);
     if (li) li.querySelector('input[type=checkbox]').focus();
@@ -1021,19 +1078,8 @@
   }
 
   /* ---------- Theme ---------- */
-  const THEME_ORDER = ['system', 'light', 'dark'];
-  function applyTheme() {
-    const th = state.settings.theme;
-    if (th === 'system') delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = th;
-    const btn = $('#themeBtn');
-    btn.innerHTML = th === 'light' ? ICON.sun : th === 'dark' ? ICON.moon : ICON.auto;
-    const label = `Theme: ${th[0].toUpperCase() + th.slice(1)}`;
-    btn.setAttribute('aria-label', label + '. Change theme');
-    btn.title = label;
-    const dark = th === 'dark' || (th === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-    $('meta[name=theme-color]').setAttribute('content', dark ? '#2E3150' : '#BFDDF2');
-  }
+  // Landscape themes live in shell.js; this just asks it to repaint.
+  function applyTheme() { document.dispatchEvent(new CustomEvent('saba:theme')); }
 
   /* ---------- Menu, export, import ---------- */
   function openMenu(open) {
@@ -1051,22 +1097,23 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast('Exported your tasks.');
+    toast('Exported your tasks and notes.');
   }
   function importData(file) {
     const reader = new FileReader();
     reader.onload = () => {
       let data;
       try { data = JSON.parse(reader.result); } catch (e) { data = null; }
-      if (!data || !Array.isArray(data.tasks)) { toast("That file isn't an export from this list."); return; }
+      if (!data || (!Array.isArray(data.tasks) && !Array.isArray(data.notes))) { toast("That file isn't an export from this list."); return; }
       const incoming = normalize(data);
       const before = snapshot();
-      state.tasks = incoming.tasks;
+      if (Array.isArray(data.tasks)) state.tasks = incoming.tasks;
+      if (Array.isArray(data.notes)) state.notes = incoming.notes;
       state.history = { ...incoming.history, ...state.history };
       if (Array.isArray(data.stickers)) state.stickers = incoming.stickers;
       ui.editing = null;
       commit();
-      toast(`Imported ${incoming.tasks.length} task${incoming.tasks.length === 1 ? '' : 's'}.`, { undo: before });
+      toast(`Imported ${incoming.tasks.length} task${incoming.tasks.length === 1 ? '' : 's'} and ${incoming.notes.length} note${incoming.notes.length === 1 ? '' : 's'}.`, { undo: before });
     };
     reader.readAsText(file);
   }
@@ -1192,6 +1239,10 @@
       if (e.target.matches('.check input')) {
         const li = e.target.closest('li.task');
         toggleDone(li.dataset.id, li);
+      } else if (e.target.matches('.edit-priority')) {
+        setPriority(e.target.closest('li.task').dataset.id, +e.target.value);
+      } else if (e.target.matches('.edit-remind')) {
+        setRemind(e.target.closest('li.task').dataset.id, e.target.value);
       } else if (e.target.matches('.edit-project')) {
         setProject(e.target.closest('li.task').dataset.id, e.target.value);
       } else if (e.target.matches('.edit-date')) {
@@ -1204,7 +1255,7 @@
       if (e.target.matches('.edit-input')) ui.draft = e.target.value;
     });
     panel.addEventListener('keydown', e => {
-      if (e.target.matches('.edit-input, .edit-date, .edit-project')) {
+      if (e.target.matches('.edit-input, .edit-date, .edit-project, .edit-priority, .edit-remind')) {
         if (e.key === 'Enter' && e.target.matches('.edit-input')) { e.preventDefault(); commitEdit(); }
         else if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); }
         e.stopPropagation();
@@ -1283,6 +1334,7 @@
         if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); deleteTask(id); return; }
       }
       if (e.altKey) return;
+      if (document.documentElement.dataset.route !== 'tasks') { if (single && k === '?') { e.preventDefault(); openShortcuts(); } return; }
       if (single && (lk === 'n' || k === '/')) { e.preventDefault(); $('#addInput').focus(); return; }
       if (single && /^[1-4]$/.test(k)) { e.preventDefault(); setView(VIEWS[+k - 1]); return; }
       if (single && k === '?') { e.preventDefault(); openShortcuts(); }
@@ -1295,16 +1347,6 @@
     $('#toast').addEventListener('pointerleave', armToast);
     $('#toast').addEventListener('focusin', () => clearTimeout(toastTimer));
     $('#toast').addEventListener('focusout', armToast);
-
-    // Theme
-    $('#themeBtn').addEventListener('click', () => {
-      const i = THEME_ORDER.indexOf(state.settings.theme);
-      state.settings.theme = THEME_ORDER[(i + 1) % THEME_ORDER.length];
-      save();
-      applyTheme();
-      announce(`Theme: ${state.settings.theme}.`);
-    });
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
     // Menu
     $('#menuBtn').addEventListener('click', () => openMenu($('#menu').hidden));
@@ -1383,7 +1425,7 @@
       { text: 'Start a new book', due: keyOf(addDays(today(), 1)) },
       { text: 'Draw a summer sketch', due: null },
     ];
-    state.tasks = samples.map((s, i) => ({ id: uid(), text: s.text, due: s.due, starred: !!s.starred, done: false, doneAt: null, createdAt: Date.now(), order: i }));
+    state.tasks = samples.map((s, i) => ({ id: uid(), text: s.text, due: s.due, starred: !!s.starred, done: false, doneAt: null, createdAt: Date.now(), order: i, project: 'others', priority: 0, remind: null, remindedOn: null }));
   }
 
   const addBar = $('#addForm');
@@ -1399,4 +1441,16 @@
   ui.wasBloomed = isBloomed(state.history[todayKey()]);
   renderAll({ animate: 'pulse' });
   $('#storageBanner').hidden = storageOK;
+
+  /* ---------- Small API for the Home and Notes pages (shell.js) ---------- */
+  window.Saba = {
+    get state() { return state; },
+    ui, PROJECTS, PROJ, PRIO, ICON, COVERS, NOTE_TYPES, MONTHS, MON3, DAYS, DAY3,
+    esc, uid, pad, keyOf, fromKey, today, addDays, todayKey, shortDate, relLabel, truncate, fmtTime,
+    todayStats, streaks, isBloomed, inView, doneDay, byId, glyphSVG, cleanNote, snapshot,
+    save, commit, toast, announce, reduceMotion,
+    addTask, toggleDone, setView, openShortcuts, storageOK: () => storageOK,
+    renderAll: () => renderAll(),
+  };
+  document.dispatchEvent(new CustomEvent('saba:ready'));
 })();
