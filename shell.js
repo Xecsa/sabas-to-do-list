@@ -180,6 +180,7 @@
     route = parseHash();
     if (prev.page === 'notes' && prev.id && prev.id !== route.id) leaveNote(prev.id);
     if (route.page === 'notes' && route.id && !st().notes.find(n => n.id === route.id)) { location.replace('#/notes'); return; }
+    if (route.page === 'tasks') { location.replace('#/home'); return; }
     root.dataset.route = route.page;
     root.classList.toggle('in-editor', route.page === 'notes' && !!route.id);
     if (!(route.page === 'notes' && route.id)) root.classList.remove('focus-mode');
@@ -272,15 +273,20 @@
       </header>
       <div class="bento">
         <section class="card b-today" aria-labelledby="hTodayTitle">
-          <div class="card-head"><h2 id="hTodayTitle">Today’s list</h2><a class="link" href="#/tasks" data-all-tasks>All tasks<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a></div>
+          <div class="card-head"><h2 id="hTodayTitle">Tasks</h2><span class="h-sub" id="hTaskSub"></span></div>
+          <div class="seg h-views" role="tablist" aria-label="Task views" id="hViews">
+            ${HVIEWS.map(([v, l]) => `<button type="button" role="tab" id="hv-${v}" data-hview="${v}" aria-controls="hToday">${l} <span class="count"></span></button>`).join('')}
+          </div>
+          <div class="projects h-projects" id="hProjects" role="group" aria-label="Filter by project"></div>
           <form class="h-add" id="hAdd" autocomplete="off">
-            <label class="sr-only" for="hAddInput">Add a task for today</label>
+            <label class="sr-only" for="hAddInput">Add a task</label>
             <span class="ring" aria-hidden="true"></span>
-            <input id="hAddInput" type="text" maxlength="500" placeholder="Add something for today…" enterkeyhint="done">
+            <input id="hAddInput" type="text" maxlength="500" placeholder="Add something for today…" enterkeyhint="done" aria-describedby="hAddHint">
             <label class="sr-only" for="hAddProj">Project</label>
             <select id="hAddProj" class="proj-select mini">${S.PROJECTS.map(p => `<option value="${p.id}">${esc(p.label)}</option>`).join('')}</select>
+            <span class="sr-only" id="hAddHint">Words like tomorrow, fri or dec 3 set the date, ! stars it, and #atmx, #ksa, #egypt, #credit or #others pick the project.</span>
           </form>
-          <div id="hToday"></div>
+          <div id="hToday" role="tabpanel"></div>
         </section>
         <section class="card b-bloom" aria-labelledby="hBloomTitle"><div id="hBloom"></div></section>
         <section class="card b-next" aria-labelledby="hNextTitle">
@@ -289,24 +295,40 @@
         </section>
       </div>`;
     homeBuilt = true;
+    // Stickers and the year grid used to live on the Tasks page: bring them here.
+    const paperStk = $('#stk-paper'); if (paperStk) $('.b-today').prepend(paperStk);
+    const year = $('#bloomCard'); if (year) { year.classList.add('card', 'b-year'); $('.bento').appendChild(year); }
     const sel = $('#hAddProj');
     sel.value = set().lastProject; sel.dataset.proj = sel.value;
   }
-  function homeTaskHTML(t, { showDate = false } = {}) {
+  const HVIEWS = [['today', 'Today'], ['upcoming', 'Upcoming'], ['someday', 'Someday'], ['done', 'Done']];
+  let hView = 'today', homeEditJust = false, dragId = null;
+  function homeTaskHTML(t, { showDate = false, drag = false, doneMeta = false } = {}) {
     const editing = homeEdit === t.id;
     const meta = [
       t.due && t.due < S.todayKey() && !t.done ? `<span class="late">From ${S.relLabel(t.due).toLowerCase() === 'yesterday' ? 'yesterday' : S.shortDate(t.due)}</span>` : '',
       showDate && t.due ? `<span>${S.relLabel(t.due)}</span>` : '',
+      doneMeta ? `<span>${esc(S.PROJ[t.project].label)}</span>` : '',
       t.remind && !t.done ? `<span class="remind">${ICON.bell}${S.fmtTime(t.remind)}</span>` : '',
       t.priority ? `<span class="prio p${t.priority}">${S.PRIO[t.priority]}</span>` : '',
     ].join('');
-    return `<li class="h-task${t.done ? ' done' : ''}${t.starred ? ' starred' : ''}" data-id="${t.id}">
-      <label class="check"><input type="checkbox" ${t.done ? 'checked' : ''} aria-label="${esc(t.text)}">${ICON.box}</label>
+    const label = esc(t.text);
+    const tools = `<div class="h-tools" role="group" aria-label="Task options">
+        <label class="tool-date">${ICON.cal}<span class="sr-only">Date</span><input type="date" data-f="date" value="${t.due || ''}" aria-label="Date"></label>
+        ${t.due ? '<button type="button" class="tool-btn" data-f="nodate">Someday</button>' : ''}
+        <select class="proj-select" data-f="proj" data-proj="${t.project}" aria-label="Project">${S.PROJECTS.map(p => `<option value="${p.id}" ${p.id === t.project ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>
+        <select class="prio-select" data-f="prio" data-p="${t.priority}" aria-label="Priority">${S.PRIO.map((p, i) => `<option value="${i}" ${i === t.priority ? 'selected' : ''}>${i ? p + ' priority' : 'No priority'}</option>`).join('')}</select>
+        <label class="tool-date tool-time">${ICON.bell}<span class="sr-only">Reminder</span><input type="time" data-f="remind" value="${t.remind || ''}" aria-label="Reminder time"></label>
+        <button type="button" class="tool-btn danger" data-f="delete">Delete</button>
+        <button type="button" class="tool-btn primary" data-f="save">Done</button>
+      </div>`;
+    return `<li class="h-task${t.done ? ' done' : ''}${t.starred ? ' starred' : ''}${editing ? ' editing' : ''}" data-id="${t.id}"${drag && !editing ? ' draggable="true"' : ''}>
+      <label class="check"><input type="checkbox" data-f="check" ${t.done ? 'checked' : ''} aria-label="${label}">${ICON.box}</label>
       <div class="h-body">${editing
-        ? `<input class="h-edit" type="text" maxlength="500" value="${esc(t.text)}" aria-label="Edit task">`
-        : `<button type="button" class="h-text" data-act="edit" aria-label="Edit: ${esc(t.text)}"><span class="s">${esc(t.text)}</span></button>`}
-        ${meta ? `<span class="h-meta">${meta}</span>` : ''}</div>
-      ${projDot(t.project)}
+        ? `<input class="h-edit" data-f="text" type="text" maxlength="500" value="${label}" aria-label="Edit task">${tools}`
+        : `<button type="button" class="h-text" data-act="edit" data-f="textbtn" aria-label="Edit: ${label}"><span class="s">${label}</span></button>`}
+        ${meta && !editing ? `<span class="h-meta">${meta}</span>` : ''}</div>
+      <div class="h-side">${editing ? '' : `<button type="button" class="h-star" data-f="star" aria-pressed="${t.starred}" aria-label="Star ${label}" title="Star">${ICON.star}</button>`}${projDot(t.project)}</div>
     </li>`;
   }
   let homeEdit = null;
@@ -333,19 +355,7 @@
       : !left ? 'Everything’s done. Your valley is in full bloom.'
       : `${left} ${left === 1 ? 'thing' : 'things'} left for today${s.done ? `, ${s.done} done` : ''}. One small step at a time.`;
 
-    // Today
-    const open = st().tasks.filter(t => !t.done && t.due && t.due <= tk).sort((a, b) => (a.due < tk) - (b.due < tk) || b.priority - a.priority || a.order - b.order);
-    const doneT = st().tasks.filter(t => t.done && S.doneDay(t) === tk).sort((a, b) => b.doneAt - a.doneAt);
-    const MAX = 7;
-    let html = open.length
-      ? `<ul class="h-list">${open.slice(0, MAX).map(t => homeTaskHTML(t)).join('')}</ul>${open.length > MAX ? `<a class="more" href="#/tasks" data-all-tasks>+${open.length - MAX} more in Tasks</a>` : ''}`
-      : `<div class="h-empty">${flowerSVG(doneT.length ? 1 : 0.2, false)}<p><strong>${doneT.length ? 'All done for today.' : 'A blank, quiet page.'}</strong><span>${doneT.length ? 'Take the win. Tomorrow can wait.' : 'Add the first thing above, or enjoy the calm.'}</span></p></div>`;
-    if (doneT.length) html += `<details class="h-done" ${set().homeDoneOpen ? 'open' : ''}><summary>${ICON.chev}Completed <span class="count">${doneT.length}</span></summary><ul class="h-list">${doneT.map(t => homeTaskHTML(t)).join('')}</ul></details>`;
-    const todayEl = $('#hToday');
-    const focusId = document.activeElement && document.activeElement.closest && document.activeElement.closest('#hToday li') ? document.activeElement.closest('li').dataset.id : null;
-    todayEl.innerHTML = html;
-    if (focusId) { const li = $(`#hToday li[data-id="${focusId}"]`); if (li) (li.querySelector('.h-edit') || li.querySelector('input')).focus(); }
-    const ed = $('#hToday .h-edit'); if (ed && document.activeElement !== ed) { ed.focus(); ed.setSelectionRange(ed.value.length, ed.value.length); }
+    renderHomeTasks();
 
     // Bloom progress
     const { cur, best } = S.streaks();
@@ -382,6 +392,122 @@
 
   }
 
+  const hFilt = () => set().projectFilter || 'all';
+  const hVisible = t => hFilt() === 'all' || t.project === hFilt();
+  function hInView(v, t) {
+    const tk = S.todayKey();
+    if (v === 'today') return !t.done && t.due && t.due <= tk;
+    if (v === 'upcoming') return !t.done && t.due && t.due > tk;
+    if (v === 'someday') return !t.done && !t.due;
+    return t.done;
+  }
+  function renderHomeTasks() {
+    const tk = S.todayKey();
+    const all = st().tasks;
+    // View tabs + counts
+    $$('#hViews [data-hview]').forEach(b => {
+      const v = b.dataset.hview, on = v === hView;
+      b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1;
+      b.querySelector('.count').textContent = all.filter(t => hInView(v, t) && hVisible(t)).length || '';
+    });
+    // Project chips
+    const pending = id => all.filter(t => !t.done && (id === 'all' || t.project === id)).length;
+    $('#hProjects').innerHTML = [{ id: 'all', label: 'All projects' }, ...S.PROJECTS].map(p =>
+      `<button type="button" class="proj-chip" data-hfilter="${p.id}" aria-pressed="${hFilt() === p.id}"${p.id !== 'all' ? ` style="--pc:${p.color}"` : ''}>${p.id !== 'all' ? '<i aria-hidden="true"></i>' : ''}${esc(p.label)}<span class="pc-count">${pending(p.id) || ''}</span></button>`).join('');
+    // Add bar follows the view and filter
+    $('#hAdd').hidden = hView === 'done';
+    $('#hAddInput').placeholder = { today: 'Add something for today…', upcoming: 'Add for tomorrow, or type a day like “fri”…', someday: 'Add an idea for someday…', done: '' }[hView];
+    const sel = $('#hAddProj');
+    if (hFilt() !== 'all') sel.value = hFilt(); else if (!sel.dataset.touched) sel.value = set().lastProject;
+    sel.dataset.proj = sel.value;
+    const s = S.todayStats();
+    $('#hTaskSub').textContent = hView === 'today' && s.total ? `${s.done} of ${s.total} done` : '';
+
+    const list = (tasks, o) => `<ul class="h-list" data-list="${hView}">${tasks.map(t => homeTaskHTML(t, o)).join('')}</ul>`;
+    const empty = (title, sub, p = 0.2) => `<div class="h-empty">${flowerSVG(p, false)}<p><strong>${title}</strong><span>${sub}</span></p></div>`;
+    const proj = hFilt() === 'all' ? '' : ` in ${S.PROJ[hFilt()].label}`;
+    let html = '';
+    if (hView === 'today') {
+      const open = all.filter(t => hInView('today', t) && hVisible(t)).sort((a, b) => (b.due < tk) - (a.due < tk) || a.order - b.order);
+      const doneT = all.filter(t => t.done && S.doneDay(t) === tk && hVisible(t)).sort((a, b) => b.doneAt - a.doneAt);
+      html = open.length ? list(open, { drag: true })
+        : doneT.length ? empty('All done for today.', 'Take the win. Tomorrow can wait.', 1) : empty(`Nothing for today${proj}.`, 'Add the first thing above, or enjoy the calm.');
+      if (doneT.length) html += `<details class="h-done" ${set().homeDoneOpen ? 'open' : ''}><summary>${ICON.chev}Completed <span class="count">${doneT.length}</span></summary><ul class="h-list">${doneT.map(t => homeTaskHTML(t)).join('')}</ul></details>`;
+    } else if (hView === 'upcoming') {
+      const up = all.filter(t => hInView('upcoming', t) && hVisible(t)).sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : a.order - b.order);
+      const dates = [...new Set(up.map(t => t.due))];
+      html = dates.map(d => { const lab = S.relLabel(d); return `<h3 class="h-group">${lab === S.shortDate(d) ? lab : `${lab} · ${S.shortDate(d)}`}</h3>${list(up.filter(t => t.due === d))}`; }).join('')
+        || empty(`Nothing on the horizon${proj}.`, 'Type a day like “fri” or “dec 12” to plan ahead.');
+    } else if (hView === 'someday') {
+      const sd = all.filter(t => hInView('someday', t) && hVisible(t)).sort((a, b) => a.order - b.order);
+      html = sd.length ? list(sd, { drag: true }) : empty(`No someday ideas${proj}.`, 'Anything you add here stays undated.');
+    } else {
+      const dn = all.filter(t => t.done && hVisible(t)).sort((a, b) => b.doneAt - a.doneAt);
+      const days = [...new Set(dn.map(S.doneDay))];
+      html = dn.length ? `<div class="h-done-head"><button type="button" class="clear-done" data-f="clear">Clear done</button></div>` + days.map(d => `<h3 class="h-group">${S.relLabel(d)}</h3>${list(dn.filter(t => S.doneDay(t) === d), { doneMeta: hFilt() === 'all' })}`).join('')
+        : empty('Nothing crossed off yet.', 'Start small. One tick is enough.');
+    }
+    // Keep focus where it was across re-renders.
+    const act = document.activeElement;
+    const li = act && act.closest ? act.closest('#hToday li') : null;
+    const keep = li ? { id: li.dataset.id, f: act.dataset.f } : null;
+    $('#hToday').innerHTML = html;
+    $('#hToday').setAttribute('aria-labelledby', 'hv-' + hView);
+    if (keep) {
+      const nli = $(`#hToday li[data-id="${keep.id}"]`);
+      const el = nli && (nli.querySelector(`[data-f="${keep.f}"]`) || nli.querySelector('[data-f="textbtn"]') || nli.querySelector('[data-f="check"]'));
+      if (el) el.focus();
+    }
+    const ed = $('#hToday .h-edit');
+    if (ed && homeEditJust) { homeEditJust = false; ed.focus(); ed.setSelectionRange(ed.value.length, ed.value.length); }
+  }
+  function setHView(v) {
+    if (homeEdit) homeCommitEdit(true, false);
+    hView = v;
+    renderHomeTasks();
+  }
+  function hUpdate(id, fn, { msg = '', toastMsg = '' } = {}) {
+    const t = S.byId(id);
+    if (!t) return;
+    const before = S.snapshot();
+    const inp = $('#hToday .h-edit');
+    if (inp && homeEdit === id) { const v = inp.value.replace(/\s+/g, ' ').trim(); if (v) t.text = v; }
+    fn(t);
+    const stillHere = hInView(hView, t) && hVisible(t);
+    if (!stillHere) homeEdit = null;
+    S.commit();
+    renderHomeTasks();
+    if (!stillHere && toastMsg) S.toast(toastMsg, { undo: before });
+    else if (msg) S.announce(msg);
+  }
+  const whereLabel = t => t.done ? 'Done' : !t.due ? 'Someday' : t.due <= S.todayKey() ? 'Today' : S.relLabel(t.due);
+  function hDelete(id) {
+    const t = S.byId(id);
+    if (!t) return;
+    const before = S.snapshot();
+    st().tasks = st().tasks.filter(x => x.id !== id);
+    if (homeEdit === id) homeEdit = null;
+    S.commit();
+    renderHomeTasks();
+    S.toast(`Deleted “${S.truncate(t.text)}”.`, { undo: before });
+    const first = $('#hToday [data-f="textbtn"]'); if (first) first.focus(); else $('#hAddInput').focus();
+  }
+  function hMove(li, dir) {
+    const ul = li.parentElement;
+    if (!li.hasAttribute('draggable')) return;
+    const ids = $$(':scope > li', ul).map(x => x.dataset.id);
+    const i = ids.indexOf(li.dataset.id), j = i + dir;
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    hReorder(ids);
+    S.announce(`Moved to position ${j + 1} of ${ids.length}.`);
+  }
+  function hReorder(ids) {
+    const orders = ids.map(id => S.byId(id).order).sort((a, b) => a - b);
+    ids.forEach((id, i) => { S.byId(id).order = orders[i]; });
+    S.commit();
+    renderHomeTasks();
+  }
   function homeToggle(li) {
     const id = li.dataset.id, t = S.byId(id);
     if (!t) return;
@@ -391,17 +517,19 @@
       setTimeout(() => S.toggleDone(id), 520);
     } else S.toggleDone(id);
   }
-  function homeCommitEdit(save) {
+  function homeCommitEdit(save, refocus = true) {
     const id = homeEdit;
     if (!id) return;
     const inp = $('#hToday .h-edit');
     const val = inp ? inp.value.replace(/\s+/g, ' ').trim() : '';
     homeEdit = null;
     const t = S.byId(id);
-    if (save && t && val && val !== t.text) { t.text = val; S.commit(); S.announce('Saved.'); }
-    else renderHome();
+    if (save && t && !val) { hDelete(id); return; }
+    if (save && t && val !== t.text) { t.text = val; S.commit(); S.announce('Saved.'); }
+    renderHomeTasks();
+    if (!refocus) return;
     const li = $(`#hToday li[data-id="${id}"]`);
-    if (li) li.querySelector('.h-text').focus();
+    if (li) li.querySelector('[data-f="textbtn"]').focus();
   }
 
   function bindHome() {
@@ -411,36 +539,87 @@
       e.preventDefault();
       const inp = $('#hAddInput');
       if (!inp.value.trim()) return;
-      const t = S.addTask(inp.value, { due: S.todayKey(), project: $('#hAddProj').value, quiet: true });
+      const due = { today: S.todayKey(), upcoming: S.keyOf(S.addDays(S.today(), 1)), someday: null }[hView];
+      const t = S.addTask(inp.value, { due, project: $('#hAddProj').value, quiet: true });
       inp.value = '';
-      if (t && t.due !== S.todayKey()) S.toast(`Added to ${S.PROJ[t.project].label} · ${t.due ? S.relLabel(t.due) : 'Someday'}.`);
+      if (t && (!hInView(hView, t) || !hVisible(t))) S.toast(`Added to ${S.PROJ[t.project].label} · ${whereLabel(t)}.`);
       inp.focus();
     });
     el.addEventListener('change', e => {
-      if (e.target.id === 'hAddProj') { e.target.dataset.proj = e.target.value; set().lastProject = e.target.value; S.save(); }
-      else if (e.target.matches('.h-task .check input')) homeToggle(e.target.closest('li'));
+      const tg = e.target, li = tg.closest && tg.closest('#hToday li'), f = tg.dataset.f;
+      if (tg.id === 'hAddProj') { tg.dataset.touched = '1'; tg.dataset.proj = tg.value; set().lastProject = tg.value; S.save(); return; }
+      if (!li) return;
+      const id = li.dataset.id;
+      if (f === 'check') homeToggle(li);
+      else if (f === 'date') hUpdate(id, t => { t.due = /^\d{4}-\d{2}-\d{2}$/.test(tg.value) ? tg.value : null; }, { msg: 'Date changed.', toastMsg: `Moved to ${tg.value ? S.relLabel(tg.value) : 'Someday'}.` });
+      else if (f === 'proj') hUpdate(id, t => { t.project = tg.value; }, { msg: `Moved to ${S.PROJ[tg.value].label}.`, toastMsg: `Moved to ${S.PROJ[tg.value].label}.` });
+      else if (f === 'prio') hUpdate(id, t => { t.priority = +tg.value; }, { msg: +tg.value ? `${S.PRIO[+tg.value]} priority.` : 'Priority removed.' });
+      else if (f === 'remind') {
+        hUpdate(id, t => { t.remind = tg.value || null; t.remindedOn = null; if (tg.value && !t.due) t.due = S.todayKey(); }, { msg: tg.value ? `Reminder set for ${S.fmtTime(tg.value)}.` : 'Reminder removed.', toastMsg: 'Moved to Today with a reminder.' });
+        if (tg.value && 'Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (err) { /* ignore */ } }
+      }
     });
     el.addEventListener('click', e => {
       const q = e.target.closest('[data-q]');
       if (q) { quick(q.dataset.q); return; }
-      if (e.target.closest('[data-all-tasks]')) {
-        // Open Tasks on Today with every project showing, not the last filter used.
-        set().projectFilter = 'all';
-        S.setView('today');
-        S.save();
-        return;
+      const hv = e.target.closest('[data-hview]'); if (hv) { setHView(hv.dataset.hview); hv.focus(); return; }
+      const hf = e.target.closest('[data-hfilter]'); if (hf) { if (homeEdit) homeCommitEdit(true, false); set().projectFilter = hf.dataset.hfilter; S.save(); renderHomeTasks(); $(`[data-hfilter="${hf.dataset.hfilter}"]`).focus(); return; }
+      const fb = e.target.closest('#hToday [data-f]');
+      if (fb && fb.tagName === 'BUTTON') {
+        const li = fb.closest('li'), id = li && li.dataset.id, f = fb.dataset.f;
+        if (f === 'clear') { const n = st().tasks.filter(t => t.done && hVisible(t)).length; const before = S.snapshot(); st().tasks = st().tasks.filter(t => !(t.done && hVisible(t))); S.commit(); renderHomeTasks(); S.toast(`Cleared ${n} done task${n === 1 ? '' : 's'}.`, { undo: before }); return; }
+        if (f === 'star') { hUpdate(id, t => { t.starred = !t.starred; }, { msg: S.byId(id).starred ? 'Unstarred.' : 'Starred.' }); return; }
+        if (f === 'nodate') { hUpdate(id, t => { t.due = null; }, { toastMsg: 'Moved to Someday.' }); return; }
+        if (f === 'delete') { hDelete(id); return; }
+        if (f === 'save') { homeCommitEdit(true); return; }
       }
       const ed = e.target.closest('[data-act="edit"]');
-      if (ed) { homeEdit = ed.closest('li').dataset.id; renderHome(); }
+      if (ed) { if (homeEdit) homeCommitEdit(true, false); homeEdit = ed.closest('li').dataset.id; homeEditJust = true; renderHomeTasks(); return; }
       const pin = e.target.closest('[data-pin],[data-fav]');
       if (pin) togglePinFav(pin);
     });
     el.addEventListener('keydown', e => {
-      if (!e.target.matches('.h-edit')) return;
-      if (e.key === 'Enter') { e.preventDefault(); homeCommitEdit(true); }
-      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); homeCommitEdit(false); }
+      const li = e.target.closest && e.target.closest('#hToday li');
+      if (li && li.classList.contains('editing')) {
+        if (e.key === 'Enter' && e.target.matches('.h-edit')) { e.preventDefault(); homeCommitEdit(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); homeCommitEdit(false); }
+        return;
+      }
+      if (e.target.closest('#hViews') && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+        const i = HVIEWS.findIndex(([v]) => v === hView), j = (i + (e.key === 'ArrowRight' ? 1 : -1) + HVIEWS.length) % HVIEWS.length;
+        e.preventDefault(); setHView(HVIEWS[j][0]); $(`[data-hview="${HVIEWS[j][0]}"]`).focus(); return;
+      }
+      if (!li || e.target.matches('input[type=text], input[type=date], input[type=time], select')) return;
+      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); hMove(li, e.key === 'ArrowUp' ? -1 : 1); const n = $(`#hToday li[data-id="${li.dataset.id}"] [data-f="textbtn"]`); if (n) n.focus(); return; }
+      if (e.key === 'Delete' || (e.key === 'Backspace' && !e.target.matches('input'))) { e.preventDefault(); hDelete(li.dataset.id); }
     });
-    el.addEventListener('focusout', e => { if (e.target.matches('.h-edit')) setTimeout(() => { if (homeEdit && document.activeElement !== $('#hToday .h-edit')) homeCommitEdit(true); }, 0); });
+    el.addEventListener('focusout', () => {
+      setTimeout(() => {
+        if (!homeEdit) return;
+        const cur = $(`#hToday li[data-id="${homeEdit}"]`);
+        if (cur && cur.contains(document.activeElement)) return;
+        homeCommitEdit(true, false);
+      }, 0);
+    });
+    // Drag to reorder (Today and Someday)
+    el.addEventListener('dragstart', e => { const li = e.target.closest && e.target.closest('#hToday li[draggable]'); if (!li) return; dragId = li.dataset.id; li.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', dragId); } catch (err) { /* ignore */ } });
+    el.addEventListener('dragover', e => {
+      if (!dragId) return;
+      const over = e.target.closest && e.target.closest('#hToday li[draggable]');
+      const src = $(`#hToday li[data-id="${dragId}"]`);
+      if (!over || !src || over === src || over.parentElement !== src.parentElement) return;
+      e.preventDefault();
+      const r = over.getBoundingClientRect();
+      over.parentElement.insertBefore(src, e.clientY < r.top + r.height / 2 ? over : over.nextSibling);
+    });
+    el.addEventListener('drop', e => { if (dragId) e.preventDefault(); });
+    el.addEventListener('dragend', () => {
+      const src = dragId && $(`#hToday li[data-id="${dragId}"]`);
+      dragId = null;
+      if (!src) return;
+      src.classList.remove('dragging');
+      hReorder($$(':scope > li', src.parentElement).map(x => x.dataset.id));
+    });
     el.addEventListener('toggle', e => { if (e.target.matches('.h-done')) { set().homeDoneOpen = e.target.open; S.save(); } }, true);
   }
   function quick(kind) {
@@ -877,13 +1056,14 @@
       const k = e.key.toLowerCase();
       if (gWait && Date.now() - gWait < 1500) {
         gWait = 0;
-        const to = { h: 'home', t: 'tasks', o: 'notes' }[k];
+        const to = { h: 'home', t: 'home', o: 'notes' }[k];
         if (to) { e.preventDefault(); location.hash = '#/' + to; }
         return;
       }
       if (k === 'g') { gWait = Date.now(); return; }
       if (k === 'c') { e.preventDefault(); createNote('note'); return; }
-      if (route.page === 'home' && (k === 'n' || k === '/')) { e.preventDefault(); $('#hAddInput').focus(); }
+      if (route.page === 'home' && (k === 'n' || k === '/')) { e.preventDefault(); if (hView === 'done') setHView('today'); $('#hAddInput').focus(); }
+      if (route.page === 'home' && /^[1-4]$/.test(k)) { e.preventDefault(); setHView(HVIEWS[+k - 1][0]); }
       if (route.page === 'notes' && !route.id && k === '/') { e.preventDefault(); $('#noteSearch').focus(); }
     });
 

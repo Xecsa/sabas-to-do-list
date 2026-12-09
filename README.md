@@ -6,11 +6,11 @@ A calm little escape for tasks and notes. Notes-style cream cards float over a s
 
 **Home**
 - A greeting with today’s date and quick actions: new task, note, checklist or today’s journal.
-- Today’s list with inline add and edit, round gold checks and a collapsible “Completed” list.
+- All your tasks live here: Today, Upcoming, Someday and Done views, project chips, inline add and edit, round gold checks and a collapsible “Completed” list.
 - Today’s bloom: a flower that opens petal by petal as you finish tasks, a 7-day strip, and your streaks.
 - Up next: today’s reminders and upcoming dates.
 
-**Tasks**
+**Task details**
 - Projects: ATMx, ATMx KSA, ATMx Egypt, Credit proposal and Others. Filter with the chips, pick the project when you add a task, or type `#atmx`, `#ksa`, `#egypt`, `#credit` or `#others`.
 - Smart dates: `today`, `tmr`, `fri`, `next week`, `in 3 days`, `dec 3`. Type `!` to star a task.
 - Priority (low, medium, high) and a reminder time, set from the edit bar. Reminders appear in the app and as a system notification if you allow it.
