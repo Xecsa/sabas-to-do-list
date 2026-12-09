@@ -32,7 +32,7 @@
   /* ---------- Icons ---------- */
   const ICON = {
     grip: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
-    box: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="box" x="3" y="3" width="18" height="18" rx="2"/><path class="tick" d="M6.8 12.4l3.6 3.9L19 6.2"/></svg>',
+    box: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="box" cx="12" cy="12" r="10"/><path class="tick" d="M7.4 12.4l3.1 3.2 6.2-6.6"/></svg>',
     star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.8z"/></svg>',
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>',
     cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14" rx="2.5"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/></svg>',
@@ -52,7 +52,7 @@
     return `<polygon points="${p.join(' ')}" fill="currentColor"/>`;
   };
   const hash = s => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
-  const STAMP = starPoly(8, 11.5, 5);
+  const STAMP = [0, 72, 144, 216, 288].map(a => `<ellipse cx="12" cy="6.6" rx="3.6" ry="5.2" fill="var(--petal)" transform="rotate(${a} 12 12)"/>`).join('') + '<circle cx="12" cy="12" r="3" fill="var(--petal-mid)"/>';
   const glyphSVG = k => `<svg viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${(hash(k) % 4) * 15}deg)">${STAMP}</svg>`;
 
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -264,11 +264,11 @@
 
   /* ---------- Projects ---------- */
   const PROJECTS = [
-    { id: 'atmx', label: 'ATMx', color: '#F2DF9B', tags: ['atmx'] },
-    { id: 'atmx-ksa', label: 'ATMx KSA', color: '#CDEBB0', tags: ['ksa', 'atmxksa', 'atmx-ksa'] },
-    { id: 'atmx-egypt', label: 'ATMx Egypt', color: '#F2C4BE', tags: ['egypt', 'atmxegypt', 'atmx-egypt'] },
-    { id: 'credit', label: 'Credit proposal', color: '#C9DDEB', tags: ['credit', 'cp', 'creditproposal', 'credit-proposal'] },
-    { id: 'others', label: 'Others', color: 'transparent', tags: ['others', 'other'] },
+    { id: 'atmx', label: 'ATMx', color: '#6FA3D6', tags: ['atmx'] },
+    { id: 'atmx-ksa', label: 'ATMx KSA', color: '#7DB85F', tags: ['ksa', 'atmxksa', 'atmx-ksa'] },
+    { id: 'atmx-egypt', label: 'ATMx Egypt', color: '#E39A55', tags: ['egypt', 'atmxegypt', 'atmx-egypt'] },
+    { id: 'credit', label: 'Credit proposal', color: '#9C88DD', tags: ['credit', 'cp', 'creditproposal', 'credit-proposal'] },
+    { id: 'others', label: 'Others', color: '#E58FAE', tags: ['others', 'other'] },
   ];
   const PROJ = Object.fromEntries(PROJECTS.map(p => [p.id, p]));
   const TAG_TO_PROJ = Object.fromEntries(PROJECTS.flatMap(p => p.tags.map(t => [t, p.id])));
@@ -428,10 +428,10 @@
     return false;
   };
   const TITLES = {
-    today: '<span class="vt-big">Today</span><span class="vt-hand">I <mark class="hl">will</mark>:</span>',
-    upcoming: '<span class="vt-big">Soon</span><span class="vt-hand">I <mark class="hl">will</mark>:</span>',
-    someday: '<span class="vt-big">Someday</span><span class="vt-hand">I <mark class="hl">will</mark>:</span>',
-    done: '<span class="vt-big">Done</span><span class="vt-hand">I <mark class="hl">did</mark>:</span>',
+    today: '<span class="vt-big">Today’s To-Do List</span>',
+    upcoming: '<span class="vt-big">Coming Up</span>',
+    someday: '<span class="vt-big">Someday</span>',
+    done: '<span class="vt-big">Done &amp; dusted</span>',
   };
   const defaultDue = () => ({ today: todayKey(), upcoming: keyOf(addDays(today(), 1)), someday: null, done: todayKey() }[ui.view]);
   const viewOfTask = t => VIEWS.find(v => inView(v, t));
@@ -1032,7 +1032,7 @@
     btn.setAttribute('aria-label', label + '. Change theme');
     btn.title = label;
     const dark = th === 'dark' || (th === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-    $('meta[name=theme-color]').setAttribute('content', dark ? '#1A1816' : '#E6E0D2');
+    $('meta[name=theme-color]').setAttribute('content', dark ? '#2E3150' : '#BFDDF2');
   }
 
   /* ---------- Menu, export, import ---------- */
