@@ -272,7 +272,7 @@
       </header>
       <div class="bento">
         <section class="card b-today" aria-labelledby="hTodayTitle">
-          <div class="card-head"><h2 id="hTodayTitle">Today’s list</h2><a class="link" href="#/tasks">All tasks<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a></div>
+          <div class="card-head"><h2 id="hTodayTitle">Today’s list</h2><a class="link" href="#/tasks" data-all-tasks>All tasks<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a></div>
           <form class="h-add" id="hAdd" autocomplete="off">
             <label class="sr-only" for="hAddInput">Add a task for today</label>
             <span class="ring" aria-hidden="true"></span>
@@ -338,7 +338,7 @@
     const doneT = st().tasks.filter(t => t.done && S.doneDay(t) === tk).sort((a, b) => b.doneAt - a.doneAt);
     const MAX = 7;
     let html = open.length
-      ? `<ul class="h-list">${open.slice(0, MAX).map(t => homeTaskHTML(t)).join('')}</ul>${open.length > MAX ? `<a class="more" href="#/tasks">+${open.length - MAX} more in Tasks</a>` : ''}`
+      ? `<ul class="h-list">${open.slice(0, MAX).map(t => homeTaskHTML(t)).join('')}</ul>${open.length > MAX ? `<a class="more" href="#/tasks" data-all-tasks>+${open.length - MAX} more in Tasks</a>` : ''}`
       : `<div class="h-empty">${flowerSVG(doneT.length ? 1 : 0.2, false)}<p><strong>${doneT.length ? 'All done for today.' : 'A blank, quiet page.'}</strong><span>${doneT.length ? 'Take the win. Tomorrow can wait.' : 'Add the first thing above, or enjoy the calm.'}</span></p></div>`;
     if (doneT.length) html += `<details class="h-done" ${set().homeDoneOpen ? 'open' : ''}><summary>${ICON.chev}Completed <span class="count">${doneT.length}</span></summary><ul class="h-list">${doneT.map(t => homeTaskHTML(t)).join('')}</ul></details>`;
     const todayEl = $('#hToday');
@@ -423,6 +423,13 @@
     el.addEventListener('click', e => {
       const q = e.target.closest('[data-q]');
       if (q) { quick(q.dataset.q); return; }
+      if (e.target.closest('[data-all-tasks]')) {
+        // Open Tasks on Today with every project showing, not the last filter used.
+        set().projectFilter = 'all';
+        S.setView('today');
+        S.save();
+        return;
+      }
       const ed = e.target.closest('[data-act="edit"]');
       if (ed) { homeEdit = ed.closest('li').dataset.id; renderHome(); }
       const pin = e.target.closest('[data-pin],[data-fav]');
