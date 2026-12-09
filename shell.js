@@ -287,14 +287,6 @@
           <div class="card-head"><h2 id="hNextTitle">Up next</h2></div>
           <div id="hNext"></div>
         </section>
-        <section class="b-pinned" aria-labelledby="hPinTitle">
-          <div class="card-head plain"><h2 id="hPinTitle">Pinned &amp; favourites</h2><a class="link" href="#/notes">All notes<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a></div>
-          <div id="hPinned"></div>
-        </section>
-        <section class="card b-recent" aria-labelledby="hRecentTitle">
-          <div class="card-head"><h2 id="hRecentTitle">Recently edited</h2></div>
-          <div id="hRecent"></div>
-        </section>
       </div>`;
     homeBuilt = true;
     const sel = $('#hAddProj');
@@ -388,15 +380,6 @@
     }
     $('#hNext').innerHTML = nx || '<p class="soft-empty">Nothing on the horizon. Enjoy the quiet.<br><span>Add a date like “fri” or “dec 12” to plan ahead.</span></p>';
 
-    // Pinned & favourites
-    const pins = st().notes.filter(n => n.pinned || n.fav).sort((a, b) => b.pinned - a.pinned || b.updatedAt - a.updatedAt).slice(0, 6);
-    $('#hPinned').innerHTML = pins.length ? `<div class="cover-row">${pins.map(n => noteCard(n, true)).join('')}</div>`
-      : `<div class="soft-empty card">Pin the notes you reach for often and they’ll wait for you here.<br><button type="button" class="text-btn" data-q="note">Write a note</button></div>`;
-
-    // Recently edited
-    const rec = [...st().notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
-    $('#hRecent').innerHTML = rec.length ? `<ul class="recent">${rec.map(n => `<li><a href="#/notes/${n.id}" class="recent-link"><span class="type-ico cover-${n.cover}">${TYPE[n.type].icon}</span><span class="r-main"><span class="r-title">${esc(noteTitle(n))}</span><span class="r-sub">${n.type === 'checklist' ? `${n.items.filter(i => i.done).length} of ${n.items.length} done` : esc(noteSnippet(n).slice(0, 70)) || TYPE[n.type].label}</span></span><span class="r-time">${ago(n.updatedAt)}</span></a></li>`).join('')}</ul>`
-      : '<p class="soft-empty">Your notes will show up here as you write.</p>';
   }
 
   function homeToggle(li) {
