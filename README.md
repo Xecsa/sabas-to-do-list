@@ -15,7 +15,7 @@ A calm little escape for tasks and notes. Notes-style cream cards float over a s
 - Smart dates: `today`, `tmr`, `fri`, `next week`, `in 3 days`, `dec 3`. Type `!` to star a task.
 - Priority (low, medium, high) and a reminder time, set from the edit bar. Reminders appear in the app and as a system notification if you allow it.
 - Today, Upcoming, Someday and Done views. Drag to reorder (or Alt+↑/↓). Delete with Undo.
-- Year grid of finished days. Stickers you can place anywhere.
+
 
 **Notes**
 - Notes, checklists and journal entries, with pastel covers and patterns.

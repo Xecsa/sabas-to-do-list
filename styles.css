@@ -1461,9 +1461,6 @@ body { background: var(--sky-2); color: var(--ink); }
 h1[tabindex="-1"]:focus { outline: none; }
 
 /* ---------- Tasks live on Home ---------- */
-:root[data-route="home"] .stk-btn, :root[data-route="home"] .tray { display: revert !important; }
-:root[data-route="home"] .tray[hidden] { display: none !important; }
-:root[data-route="home"] .stk-btn { display: inline-flex !important; }
 .b-today { position: relative; }
 .card-head .h-sub { font-size: 13.5px; font-weight: 600; color: var(--gold); }
 .h-views { display: flex; width: 100%; margin: 2px 0 12px; }
@@ -1505,3 +1502,6 @@ h1[tabindex="-1"]:focus { outline: none; }
 .b-today > .card-head, .b-today > .h-views, .b-today > .h-projects, .b-today > .h-add, .b-today > #hToday { position: relative; z-index: 2; }
 @media (max-width: 719px) { .h-views .count { display: none; } }
 @media (max-width: 719px) { .b-today > .sticker-layer { z-index: 1; } }
+
+/* Stickers are switched off. */
+.stk-btn, .tray, .sticker-layer { display: none !important; }

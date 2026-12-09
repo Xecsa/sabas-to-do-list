@@ -295,9 +295,6 @@
         </section>
       </div>`;
     homeBuilt = true;
-    // Stickers and the year grid used to live on the Tasks page: bring them here.
-    const paperStk = $('#stk-paper'); if (paperStk) $('.b-today').prepend(paperStk);
-    const year = $('#bloomCard'); if (year) { year.classList.add('card', 'b-year'); $('.bento').appendChild(year); }
     const sel = $('#hAddProj');
     sel.value = set().lastProject; sel.dataset.proj = sel.value;
   }
